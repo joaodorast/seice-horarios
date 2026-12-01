@@ -208,6 +208,9 @@ function LessonForm({ request, data, onClose }: { request: EditorRequest; data: 
   }
 
   const timesReady = TIME_PATTERN.test(form.start) && TIME_PATTERN.test(form.end);
+  const savedDayLessons = data.lessons.filter(l => l.classId === form.classId && l.weekday === form.weekday);
+  const canFinishDay = request.mode === 'create' && savedDayLessons.length > 0 && !form.start && !form.end;
+
 
   const liveIssues = useMemo(() => {
     if (!form.classId || (!form.teacherId && !form.noTeacher) || !timesReady) return [];
@@ -281,7 +284,7 @@ function LessonForm({ request, data, onClose }: { request: EditorRequest; data: 
         const key = String(issue.path[0] ?? '_');
         if (!errs[key]) errs[key] = issue.message;
       }
-      if ((errs.start || errs.end) && form.timeMode === 'period') errs.period = 'Clique em um dos tempos abaixo para selecionar a aula.';
+      if ((errs.start || errs.end) && form.timeMode === 'period') errs.period = canFinishDay ? 'As aulas deste dia já estão salvas. Use Concluir sem adicionar aula para deixar os outros tempos livres, ou selecione um tempo para cadastrar uma nova aula.' : 'Selecione somente o tempo da aula que deseja cadastrar. Os outros tempos podem ficar livres.';
       setFieldErrors(errs);
       return;
     }
@@ -464,7 +467,8 @@ function LessonForm({ request, data, onClose }: { request: EditorRequest; data: 
                   aria-invalid={Boolean(fieldErrors.period) || undefined}
                   className="scrollbar-thin flex max-h-[300px] flex-col gap-1.5 overflow-y-auto pr-1"
                 >
-                  <p className="text-xs text-muted">Clique no tempo desejado. Para aula dupla, clique também no tempo seguinte.</p>
+                  <p className="text-xs text-muted">Cadastre apenas as aulas necessárias. Os demais tempos podem ficar livres; não é obrigatório preencher todos. Para aula dupla, clique também no tempo seguinte.</p>
+                  {canFinishDay && <Alert tone="success" title="As aulas deste dia já estão salvas">Você pode concluir sem adicionar outra aula. O tempo livre não precisa ser preenchido.</Alert>}
                   {availablePeriods.map((p, i) => {
                     const status = periodStatus(p);
                     const selected = selectedIds.has(p.id);
@@ -596,6 +600,7 @@ function LessonForm({ request, data, onClose }: { request: EditorRequest; data: 
           Cancelar
         </Button>
         <div className="flex-1" />
+        {canFinishDay && <Button onClick={onClose} disabled={save.isPending}>Concluir sem adicionar aula</Button>}
         {request.mode === 'create' && (
           <Button
             icon={<Copy className="size-4" />}

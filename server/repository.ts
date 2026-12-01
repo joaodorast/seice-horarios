@@ -194,7 +194,7 @@ export function createRepository(db: Database) {
       return this.getTeacher(id);
     },
     async listPayrollReferences():Promise<import('../shared/types.js').PayrollReference[]> {
-      return (await db.query('SELECT * FROM payroll_references ORDER BY supplied_name')).map((r)=>({id:Number(r.id),unitId:Number(r.unit_id),suppliedName:String(r.supplied_name),references:r.reference_items as import('../shared/types.js').TeacherPayrollProfile['references'],teacherId:r.teacher_id==null?null:Number(r.teacher_id)}));
+      return (await db.query('SELECT * FROM payroll_references ORDER BY supplied_name')).map((r)=>({id:Number(r.id),unitId:Number(r.unit_id),suppliedName:String(r.supplied_name),references:r.reference_items as import('../shared/types.js').TeacherPayrollProfile['references'],teacherId:r.teacher_id==null?null:Number(r.teacher_id),reviewed:r.reviewed===true}));
     },
     async resolvePayrollReference(id:number,teacherId:number):Promise<void> {
       await db.query('UPDATE payroll_references SET teacher_id=$1 WHERE id=$2',[teacherId,id]);

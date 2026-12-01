@@ -29,7 +29,7 @@ export function PayrollSetupAssistant({ data }: { data: ScheduleData }) {
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
   const id = useId();
   const items = query.data ?? [];
-  const confirmed = items.filter((item) => item.teacherId !== null).length;
+  const confirmed = items.filter((item) => item.teacherId !== null || item.reviewed).length;
   const pending = items.length - confirmed;
   const configured = data.teachers.filter((teacher) => teacher.payrollProfiles?.some((profile) => profile.regencies.some((r)=>r.enabled!==false)));
   const regencyCount = configured.reduce((sum, teacher) => sum + (teacher.payrollProfiles?.reduce((count, profile) => count + profile.regencies.filter((r)=>r.enabled!==false).length, 0) ?? 0), 0);

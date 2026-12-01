@@ -471,4 +471,5 @@ export const MIGRATIONS: Migration[] = [
     CREATE UNIQUE INDEX academic_class_rule ON academic_rules(unit_id,year,class_id) WHERE scope='class';
   ` },
   { version: 16, name: 'turmas_por_coordenacao', sql: `ALTER TABLE users ADD COLUMN class_scope jsonb DEFAULT NULL CHECK(class_scope IS NULL OR jsonb_typeof(class_scope)='array');` },
+  { version: 17, name: 'conferencia_independente_do_vinculo', sql: `ALTER TABLE payroll_references ADD COLUMN reviewed boolean NOT NULL DEFAULT false;` },
 ];

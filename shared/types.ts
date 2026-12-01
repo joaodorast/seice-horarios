@@ -180,5 +180,5 @@ export interface ApiErrorBody {
 }
 
 export interface PayrollReference {
-  id:number;unitId:number;suppliedName:string;references:TeacherPayrollProfile['references'];teacherId:number|null;
+  id:number;unitId:number;suppliedName:string;references:TeacherPayrollProfile['references'];teacherId:number|null;reviewed?:boolean;
 }

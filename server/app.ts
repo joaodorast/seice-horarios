@@ -472,7 +472,7 @@ export function createApp(db: Database, options: { staticDir?: string } = {}) {
     res.json({updated: input.teacherIds.length});
   });
 
-  async function saveClassRegents(res: Response, assignments: {classId:number;teacherId?:number;teacherIds?:number[]}[]) {
+  async function saveClassRegents(res: Response, assignments: {classId:number;teacherId?:number;teacherIds?:number[];weeklyMinutes?:number}[]) {
     await db.transaction(async tx=>{
       const scoped=createRepository(tx);
       await scoped.lockLessons();
@@ -501,7 +501,7 @@ export function createApp(db: Database, options: { staticDir?: string } = {}) {
       for(const teacherId of teacherIds) {
       const teacher=(await scoped.getTeacher(teacherId))!;
       const profile=teacher.payrollProfiles?.find(p=>p.unitId===schoolClass.unitId)??{unitId:schoolClass.unitId!,references:[],regencies:[]};
-      await scoped.setTeacherPayroll(teacher.id,{...profile,defaultWeeklyMinutes:1350,defaultRegencySegment:'fund1',regencies:[...profile.regencies.filter(g=>g.classId!==classId),{classId,segment:'fund1',weekdays:[1,2,3,4,5],weeklyMinutes:1350,enabled:true}]});
+      await scoped.setTeacherPayroll(teacher.id,{...profile,regencies:[...profile.regencies.filter(g=>g.classId!==classId),{classId,segment:'fund1',weekdays:[1,2,3,4,5],weeklyMinutes:input.weeklyMinutes??1350,enabled:true}]});
       }
       }
     });
@@ -512,7 +512,7 @@ export function createApp(db: Database, options: { staticDir?: string } = {}) {
     res.json({success:true});
   });
   api.post('/classes/regents/batch',async(req,res)=>{
-    const input=parse(z.object({assignments:z.array(z.object({classId:z.number().int().positive(),teacherId:z.number().int().positive().optional(),teacherIds:z.array(z.number().int().positive()).min(1).max(50).refine(ids=>new Set(ids).size===ids.length).optional()}).refine(row=>Boolean(row.teacherId)!==Boolean(row.teacherIds),'Escolha os professores da turma.')).min(1).max(200).refine(rows=>new Set(rows.map(row=>row.classId)).size===rows.length,'Cada turma só pode aparecer uma vez.')}),req.body);
+    const input=parse(z.object({assignments:z.array(z.object({classId:z.number().int().positive(),teacherId:z.number().int().positive().optional(),weeklyMinutes:z.number().int().min(1).max(10080).optional(),teacherIds:z.array(z.number().int().positive()).min(1).max(50).refine(ids=>new Set(ids).size===ids.length).optional()}).refine(row=>Boolean(row.teacherId)!==Boolean(row.teacherIds),'Escolha os professores da turma.')).min(1).max(200).refine(rows=>new Set(rows.map(row=>row.classId)).size===rows.length,'Cada turma só pode aparecer uma vez.')}),req.body);
     await saveClassRegents(res,input.assignments);
     res.json({success:true,updated:input.assignments.length});
   });

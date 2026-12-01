@@ -177,12 +177,13 @@ describe('definir regentes pelo cadastro de turmas',()=>{
    expect((await call('POST','/classes/regents/batch',{assignments:[{classId:a,teacherId:t},{classId:b,teacherId:t}]})).body.updated).toBe(2);
    const entries=(await call('GET',`/teachers/${t}`)).body.payrollProfiles.flatMap((p:any)=>p.regencies);
    expect(entries).toHaveLength(2);expect(entries.every((g:any)=>g.enabled&&g.weeklyMinutes===1350&&g.segment==='fund1')).toBe(true);
-   expect((await call('POST','/classes/regents/batch',{assignments:[{classId:a,teacherIds:[t,replacement]}]})).status).toBe(200);
+   expect((await call('POST','/classes/regents/batch',{assignments:[{classId:a,teacherIds:[t,replacement],weeklyMinutes:1215}]})).status).toBe(200);
    for(const id of [t,replacement]) {
      const profiles=(await call('GET',`/teachers/${id}`)).body.payrollProfiles;
-     expect(profiles.flatMap((p:any)=>p.regencies).find((g:any)=>g.classId===a)).toMatchObject({enabled:true,weeklyMinutes:1350});
+     expect(profiles.flatMap((p:any)=>p.regencies).find((g:any)=>g.classId===a)).toMatchObject({enabled:true,weeklyMinutes:1215});
    }
    expect((await call('POST','/classes/regents/batch',{assignments:[{classId:a,teacherIds:[t,t]}]})).status).toBe(422);
+   expect((await call('POST','/classes/regents/batch',{assignments:[{classId:a,teacherIds:[t],weeklyMinutes:0}]})).status).toBe(422);
    expect((await call('PUT',`/classes/${a}/regent`,{teacherId:replacement})).status).toBe(200);
    const after=(await call('GET',`/teachers/${t}`)).body.payrollProfiles.flatMap((p:any)=>p.regencies);
    expect(after.find((g:any)=>g.classId===a).enabled).toBe(false);expect(after.find((g:any)=>g.classId===b).enabled).toBe(true);

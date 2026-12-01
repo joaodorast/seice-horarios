@@ -114,6 +114,7 @@ function Sheet({ kind, entityId, data, index }: { kind: Kind; entityId: number; 
   }
   sections = sections.map((section) => ({ ...section, periods: displayPeriods(section.periods, showBreaks) }));
   const outside = lessonsOutsideGrid(lessons, data.periods, days);
+  const regenciesWithoutLessons = teacher?.payrollProfiles?.flatMap(profile=>profile.regencies.filter(regency=>regency.enabled!==false&&payrollRow?.byClass.has(regency.classId)&&!lessons.some(lesson=>lesson.classId===regency.classId)))??[];
   const related = kind==='professor' ? (payrollRow?.byClass.size ?? 0) : new Set(lessons.map((l)=>l.teacherId).filter((id)=>id!==null)).size;
 
   return (
@@ -225,6 +226,16 @@ function Sheet({ kind, entityId, data, index }: { kind: Kind; entityId: number; 
           )}
         </section>
       ))}
+
+      {regenciesWithoutLessons.length>0&&<section className="mb-4 print:mb-2">
+        <h2 className="mb-2 text-sm font-bold print:break-after-avoid">Regências com horários de aulas ainda não cadastrados</h2>
+        {regenciesWithoutLessons.map(regency=><div key={regency.classId} className="mb-2 rounded-lg border border-[#27824c] bg-[#eaf7ef] p-3 text-sm print:break-inside-avoid">
+          <h3 className="font-bold">{index.classById.get(regency.classId)?.name??'Turma'}</h3>
+          <p>Turno {SHIFT_LABEL[index.classById.get(regency.classId)?.shift??'manha'].toLowerCase()} · {formatHours(fixedForClass(regency.classId).reduce((sum,subject)=>sum+(subject.byClass.get(regency.classId)?.minutes??0),0))} de carga fixa semanal, já incluída no total.</p>
+          <p><strong>Dias de regência:</strong> {regency.weekdays.map(day=>WEEKDAY_LABEL[day]).join(', ')||'Não informados'}.</p>
+          <p className="mt-1">Esta turma tem regência cadastrada, mas não tem aulas vinculadas a este professor na grade. Cadastre as aulas no quadro de horários para exibir os tempos e as disciplinas.</p>
+        </div>)}
+      </section>}
 
       {outside.length > 0 && (
         <section className="mb-4 print:mb-2">

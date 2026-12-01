@@ -267,6 +267,11 @@ function LessonForm({ request, data, onClose }: { request: EditorRequest; data: 
   const candidateSubjects = suggestion.candidates.map((id) => data.subjects.find((s) => s.id === id)).filter((s) => s !== undefined);
 
   async function submit(another: boolean) {
+    if (canFinishDay) {
+      toast.success('Quadro mantido', 'As aulas já cadastradas foram mantidas. Os demais tempos continuam livres.');
+      onClose();
+      return;
+    }
     setTouched(true);
     const parsed = lessonSchema.safeParse({
       teacherId: form.noTeacher ? null : form.teacherId ?? 0,
@@ -284,7 +289,7 @@ function LessonForm({ request, data, onClose }: { request: EditorRequest; data: 
         const key = String(issue.path[0] ?? '_');
         if (!errs[key]) errs[key] = issue.message;
       }
-      if ((errs.start || errs.end) && form.timeMode === 'period') errs.period = canFinishDay ? 'As aulas deste dia já estão salvas. Use Concluir sem adicionar aula para deixar os outros tempos livres, ou selecione um tempo para cadastrar uma nova aula.' : 'Selecione somente o tempo da aula que deseja cadastrar. Os outros tempos podem ficar livres.';
+      if ((errs.start || errs.end) && form.timeMode === 'period') errs.period = canFinishDay ? 'As aulas deste dia já estão salvas. Use Salvar quadro para deixar os outros tempos livres, ou selecione um tempo para cadastrar uma nova aula.' : 'Selecione somente o tempo da aula que deseja cadastrar. Os outros tempos podem ficar livres.';
       setFieldErrors(errs);
       return;
     }
@@ -468,7 +473,7 @@ function LessonForm({ request, data, onClose }: { request: EditorRequest; data: 
                   className="scrollbar-thin flex max-h-[300px] flex-col gap-1.5 overflow-y-auto pr-1"
                 >
                   <p className="text-xs text-muted">Cadastre apenas as aulas necessárias. Os demais tempos podem ficar livres; não é obrigatório preencher todos. Para aula dupla, clique também no tempo seguinte.</p>
-                  {canFinishDay && <Alert tone="success" title="As aulas deste dia já estão salvas">Você pode concluir sem adicionar outra aula. O tempo livre não precisa ser preenchido.</Alert>}
+                  {canFinishDay && <Alert tone="success" title="As aulas deste dia já estão salvas">Clique em Salvar quadro para encerrar com as aulas já cadastradas. Os demais tempos podem ficar livres.</Alert>}
                   {availablePeriods.map((p, i) => {
                     const status = periodStatus(p);
                     const selected = selectedIds.has(p.id);
@@ -600,8 +605,7 @@ function LessonForm({ request, data, onClose }: { request: EditorRequest; data: 
           Cancelar
         </Button>
         <div className="flex-1" />
-        {canFinishDay && <Button onClick={onClose} disabled={save.isPending}>Concluir sem adicionar aula</Button>}
-        {request.mode === 'create' && (
+        {request.mode === 'create' && !canFinishDay && (
           <Button
             icon={<Copy className="size-4" />}
             onClick={() => void submit(true)}
@@ -613,7 +617,7 @@ function LessonForm({ request, data, onClose }: { request: EditorRequest; data: 
           </Button>
         )}
         <Button type="submit" variant="primary" loading={save.isPending} disabled={blocking && !onlyOccupied}>
-          {blocking && onlyOccupied ? 'Revisar aula existente…' : request.mode === 'edit' ? 'Salvar alterações' : 'Salvar aula'}
+          {canFinishDay ? 'Salvar quadro' : blocking && onlyOccupied ? 'Revisar aula existente…' : request.mode === 'edit' ? 'Salvar alterações' : 'Salvar aula'}
         </Button>
       </div>
 

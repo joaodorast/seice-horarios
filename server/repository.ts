@@ -463,6 +463,21 @@ export function createRepository(db: Database) {
       if (r) await this.linkTeacherSubject(input.teacherId, input.subjectId);
       return r ? toLesson(r) : undefined;
     },
+    /** Desativa apenas o vínculo da turma que perdeu a última aula deste professor.
+     * Regências planejadas sem aulas nunca são alteradas por esta rotina. */
+    async disableDetachedRegency(teacherId: number | null, classId: number): Promise<void> {
+      if (teacherId === null) return;
+      const remaining = await db.query('SELECT id FROM lessons WHERE teacher_id=$1 AND class_id=$2 LIMIT 1', [teacherId,classId]);
+      if (remaining.length) return;
+      const teacher = await this.getTeacher(teacherId);
+      let changed = false;
+      const profiles = (teacher?.payrollProfiles ?? []).map(profile => ({...profile,regencies:profile.regencies.map(regency => {
+        if (regency.classId !== classId || regency.enabled === false) return regency;
+        changed = true;
+        return {...regency,enabled:false};
+      })}));
+      if (changed) await db.query('UPDATE teachers SET payroll_profiles=$1::jsonb, updated_at=now() WHERE id=$2',[JSON.stringify(profiles),teacherId]);
+    },
     async deleteLesson(id: number): Promise<boolean> {
       return (await db.query('DELETE FROM lessons WHERE id = $1 RETURNING id', [id])).length > 0;
     },

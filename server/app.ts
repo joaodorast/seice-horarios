@@ -838,8 +838,13 @@ export function createApp(db: Database, options: { staticDir?: string } = {}) {
     await assertLessonUnit(res, id);
     const input = parse(lessonSchema, req.body);
     const result = await writeLesson(async (tx) => {
+      const previous = await tx.getLesson(id);
       const warnings = await validateOrThrow(res, tx, input, id);
-      return { lesson: (await tx.updateLesson(id, input))!, warnings };
+      const lesson = (await tx.updateLesson(id, input))!;
+      if (previous && (previous.teacherId !== lesson.teacherId || previous.classId !== lesson.classId)) {
+        await tx.disableDetachedRegency(previous.teacherId,previous.classId);
+      }
+      return {lesson,warnings};
     });
     res.json(result);
   });
@@ -853,6 +858,7 @@ export function createApp(db: Database, options: { staticDir?: string } = {}) {
     for (const id of batch.removeIds) await assertLessonUnit(res, id);
     for (const update of batch.updates) await assertLessonUnit(res, update.id);
     const result = await writeLesson(async (tx) => {
+      const previous = await Promise.all([...batch.removeIds,...batch.updates.map(update=>update.id)].map(id=>tx.getLesson(id)));
       for (const id of batch.removeIds) {
         if (!(await tx.deleteLesson(id))) throw new HttpError(409, 'stale', 'Uma das aulas foi alterada por outra pessoa. Feche e abra o quadro novamente.');
       }
@@ -867,6 +873,9 @@ export function createApp(db: Database, options: { staticDir?: string } = {}) {
         await validateOrThrow(res, tx, input);
         created.push(await tx.createLesson(input));
       }
+      // Só reconcilia depois de aplicar todo o lote: uma troca não desativa
+      // a carga de quem continua na turma ao fim da operação.
+      for (const lesson of previous) if (lesson) await tx.disableDetachedRegency(lesson.teacherId,lesson.classId);
       return { removed: batch.removeIds.length, updated, created };
     });
     res.json(result);
@@ -875,7 +884,11 @@ export function createApp(db: Database, options: { staticDir?: string } = {}) {
   api.delete('/lessons/:id', async (req, res) => {
     const id = idParam(req);
     await assertLessonUnit(res, id);
-    if (!(await repo.deleteLesson(id))) throw new HttpError(404, 'not_found', 'Aula não encontrada.');
+    await writeLesson(async tx => {
+      const previous = await tx.getLesson(id);
+      if (!previous || !(await tx.deleteLesson(id))) throw new HttpError(404,'not_found','Aula não encontrada.');
+      await tx.disableDetachedRegency(previous.teacherId,previous.classId);
+    });
     res.status(204).end();
   });
 

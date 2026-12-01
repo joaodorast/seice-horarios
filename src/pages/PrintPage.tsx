@@ -156,13 +156,13 @@ function Sheet({ kind, entityId, data, index }: { kind: Kind; entityId: number; 
       {payrollRow?.payroll && <p className="mb-3 rounded-lg border border-line p-2 text-sm print:text-xs"><strong>Dias no colégio:</strong> {payrollRow.payroll.days.map((d)=>WEEKDAY_LABEL[d]).join(', ') || 'Sem dias cadastrados'}. <strong>{payrollRow.payroll.attendanceDays} dias na semana para conferir vale-transporte.</strong> Várias aulas no mesmo dia contam uma vez; não é registro de presença.</p>}
       {payrollRow?.payroll?.hasReference && <p className="mb-3 text-sm print:text-xs"><strong>Carga semanal informada pela escola:</strong> {payrollRow.payroll.referenceRegular} tempos regulares + {payrollRow.payroll.referenceTechnical} técnicos. A grade abaixo mostra os horários cadastrados.</p>}
       {teacher && (
-        <section className="mb-4 print:mb-2 break-inside-avoid">
-          <h2 className="mb-2 text-sm font-bold">Resumo semanal por turma</h2>
+        <section className="mb-4 print:mb-2">
+          <h2 className="mb-2 text-sm font-bold print:break-after-avoid">Resumo semanal por turma</h2>
           <div className="overflow-x-auto print:overflow-visible"><table className="w-full min-w-[720px] border-collapse text-sm print:min-w-0 print:text-sm">
             <thead><tr className="bg-subtle"><th className="border border-line p-2 text-left">Turma</th><th className="border border-line p-2 text-left">Tipo de carga</th><th className="border border-line p-2 text-right">Minutos para pagamento</th><th className="border border-line p-2 text-right">Total em horas</th></tr></thead>
             <tbody>{[...(payrollRow?.byClass ?? [])].map(([classId,load])=>{
               const fixed=fixedForClass(classId),fixedMinutes=fixed.reduce((sum,subject)=>sum+(subject.byClass.get(classId)?.minutes??0),0);
-              return <tr key={classId} className={fixedMinutes>0?'bg-[#eaf7ef] text-[#14532d]':''}>
+              return <tr key={classId} className={cn('print:break-inside-avoid',fixedMinutes>0?'bg-[#eaf7ef] text-[#14532d]':'')}>
                 <td className="border border-line p-2">{index.classById.get(classId)?.name ?? 'Turma'}</td>
                 <td className="border border-line p-2"><PayrollClassKinds row={payrollRow!} classId={classId}/></td>
                 <td className="border border-line p-2 text-right text-base font-bold">{load.minutes.toLocaleString('pt-BR')} min</td><td className="border border-line p-2 text-right text-base font-extrabold">{formatHours(load.minutes)}</td>
@@ -226,7 +226,7 @@ function Sheet({ kind, entityId, data, index }: { kind: Kind; entityId: number; 
       ))}
 
       {outside.length > 0 && (
-        <section className="mb-4 print:mb-2 break-inside-avoid">
+        <section className="mb-4 print:mb-2">
           <h2 className="mb-1.5 text-[13px] font-bold">Aulas em horários especiais</h2>
           <ul className="grid grid-cols-2 gap-x-6 gap-y-0.5 text-sm print:text-xs">
             {outside.map((l) => (

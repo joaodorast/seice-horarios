@@ -147,3 +147,23 @@ it('lote altera apenas minutos e preserva modo, turma, dias, segmento e outra un
   const cookie=login.headers.get('set-cookie')!.split(';')[0];
   expect((await server.anonymous('PUT','/teachers/payroll-hours/batch',{...payload,unitId:jp},{Cookie:cookie})).status).toBe(403);
 });
+
+describe('regência após remover aulas da turma',()=>{
+ it('mantém a carga enquanto resta aula, desativa ao excluir a última e preserva outros vínculos',async()=>{
+   const t=(await call('POST','/teachers',{name:'Regente removida',unitId:ce,unitIds:[ce]})).body.id;
+   const c=(await call('POST','/classes',{name:'Turma troca de regente',grade:'Fund I',shift:'manha',unitId:ce})).body.id;
+   const input={teacherId:t,classId:c,subjectId:subject,weekday:4,start:'07:00',end:'07:50'};
+   const a=(await call('POST','/lessons',input)).body.lesson.id;
+   const b=(await call('POST','/lessons',{...input,weekday:5})).body.lesson.id;
+   const profile={unitId:ce,references:[],regencies:[{classId:c,segment:'fund1',weekdays:[1,2,3,4,5],weeklyMinutes:1350}]};
+   expect((await call('PUT',`/teachers/${t}/payroll`,profile)).status).toBe(200);
+   expect((await call('DELETE',`/lessons/${a}`)).status).toBe(204);
+   expect((await call('GET',`/teachers/${t}`)).body.payrollProfiles[0].regencies[0].enabled).not.toBe(false);
+   expect((await call('POST','/lessons/batch',{removeIds:[b],updates:[],creates:[{...input,weekday:3}]})).status).toBe(200);
+   expect((await call('GET',`/teachers/${t}`)).body.payrollProfiles[0].regencies[0].enabled).not.toBe(false);
+   const last=(await call('GET','/lessons')).body.find((l:any)=>l.teacherId===t&&l.classId===c);
+   expect((await call('PUT',`/lessons/${last.id}`,{...input,weekday:3,teacherId:other})).status).toBe(200);
+   const after=(await call('GET',`/teachers/${t}`)).body.payrollProfiles[0].regencies[0];
+   expect(after).toMatchObject({classId:c,weeklyMinutes:1350,enabled:false});
+ });
+});

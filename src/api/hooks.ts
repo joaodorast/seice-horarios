@@ -209,7 +209,10 @@ export function useSaveLesson() {
   return useMutation({
     mutationFn: ({ id, input }: { id?: number; input: LessonInput }) =>
       id ? request<LessonResult>('PUT', `/lessons/${id}`, input) : request<LessonResult>('POST', '/lessons', input),
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.lessons }),
+    onSettled: () => Promise.all([
+      qc.invalidateQueries({ queryKey: keys.lessons }),
+      qc.invalidateQueries({ queryKey: keys.teachers }),
+    ]),
   });
 }
 
@@ -238,7 +241,10 @@ export function useDeleteLesson() {
     onError: (_e, _id, ctx) => {
       if (ctx?.previous) qc.setQueryData(keys.lessons, ctx.previous);
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.lessons }),
+    onSettled: () => Promise.all([
+      qc.invalidateQueries({ queryKey: keys.lessons }),
+      qc.invalidateQueries({ queryKey: keys.teachers }),
+    ]),
   });
 }
 

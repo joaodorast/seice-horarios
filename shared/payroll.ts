@@ -36,7 +36,11 @@ export function lessonWorkloadKind(lesson: Lesson, subjects: Subject[]): 'regula
   return subjectDefaultWorkloadKind(subjects.find((s)=>s.id===lesson.subjectId));
 }
 export function minutesPerLesson(lesson:Lesson, classes:SchoolClass[],subjects:Subject[]) {
-  return lessonWorkloadKind(lesson,subjects)==='technical' ? 50 : isEarlyClass(classes.find((c)=>c.id===lesson.classId)) ? 60 : 50;
+  const schoolClass=classes.find(c=>c.id===lesson.classId);
+  const fundamentalI=/fund\.?\s*(i\b|1\b)|fundamental\s*(i\b|1\b)/.test(fold(`${schoolClass?.name??''} ${schoolClass?.grade??''}`));
+  const subject=subjectKey(subjects.find(s=>s.id===lesson.subjectId)?.name??'');
+  if(fundamentalI && /^(ingles|lingua inglesa|educacao fisica|ed fisica)$/.test(subject))return 50;
+  return lessonWorkloadKind(lesson,subjects)==='technical' ? 50 : isEarlyClass(schoolClass) ? 60 : 50;
 }
 export interface PayrollScope { scope:'dia'|'semana'|'mes'; day:Weekday; month:string; includeRegency?:boolean;includeReferences?:boolean }
 export function computePayrollWorkload(lessons:Lesson[],teachers:Teacher[],classes:SchoolClass[],subjects:Subject[],periods:Period[],settings:Settings,scope:PayrollScope):Workload {

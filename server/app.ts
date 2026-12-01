@@ -5,7 +5,7 @@ import { WEEKDAY_LABEL } from '../shared/labels.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ZodType } from 'zod';
+import { z, type ZodType } from 'zod';
 import { LESSON_LOCK_KEY, type Database } from './db.js';
 import { createRepository, type Repository } from './repository.js';
 import { ImportFailure, runImport } from './import.js';
@@ -470,6 +470,51 @@ export function createApp(db: Database, options: { staticDir?: string } = {}) {
       }
     });
     res.json({updated: input.teacherIds.length});
+  });
+
+  async function saveClassRegents(res: Response, assignments: {classId:number;teacherId?:number;teacherIds?:number[]}[]) {
+    await db.transaction(async tx=>{
+      const scoped=createRepository(tx);
+      await scoped.lockLessons();
+      for(const input of assignments) {
+      const classId=input.classId;
+      const schoolClass=await scoped.getClass(classId);
+      if(!schoolClass)throw new HttpError(404,'not_found','Turma não encontrada.');
+      assertClassAccess(res,schoolClass);
+      assertUnitAccess(res,schoolClass.unitId!);
+      const label=(schoolClass.name+' '+schoolClass.grade).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+      if(!/fund\.?\s*(i\b|1\b)|fundamental\s*(i\b|1\b)/.test(label))throw new HttpError(422,'wrong_segment','Esta opção é para turmas do Fundamental I.');
+      const teacherIds=input.teacherIds??[input.teacherId!];
+      for(const teacherId of teacherIds) {
+      const teacher=await scoped.getTeacher(teacherId);
+      if(!teacher||!teacher.active)throw new HttpError(422,'teacher','Escolha uma professora ou professor ativo.');
+      if(!(teacher.unitIds??[teacher.unitId]).includes(schoolClass.unitId!))throw new HttpError(422,'wrong_unit','Escolha um professor desta unidade.');
+      }
+      // Troca atômica: o vínculo antigo sai do pagamento antes de ativar o novo.
+      for(const other of await scoped.listTeachers()) {
+        if(teacherIds.includes(other.id))continue;
+        for(const profile of other.payrollProfiles??[]) {
+          if(profile.unitId!==schoolClass.unitId||!profile.regencies.some(g=>g.classId===classId&&g.enabled!==false))continue;
+          await scoped.setTeacherPayroll(other.id,{...profile,regencies:profile.regencies.map(g=>g.classId===classId?{...g,enabled:false}:g)});
+        }
+      }
+      for(const teacherId of teacherIds) {
+      const teacher=(await scoped.getTeacher(teacherId))!;
+      const profile=teacher.payrollProfiles?.find(p=>p.unitId===schoolClass.unitId)??{unitId:schoolClass.unitId!,references:[],regencies:[]};
+      await scoped.setTeacherPayroll(teacher.id,{...profile,defaultWeeklyMinutes:1350,defaultRegencySegment:'fund1',regencies:[...profile.regencies.filter(g=>g.classId!==classId),{classId,segment:'fund1',weekdays:[1,2,3,4,5],weeklyMinutes:1350,enabled:true}]});
+      }
+      }
+    });
+  }
+  api.put('/classes/:id/regent', async (req,res) => {
+    const input=parse(z.object({teacherId:z.number().int().positive()}),req.body);
+    await saveClassRegents(res,[{classId:idParam(req),teacherId:input.teacherId}]);
+    res.json({success:true});
+  });
+  api.post('/classes/regents/batch',async(req,res)=>{
+    const input=parse(z.object({assignments:z.array(z.object({classId:z.number().int().positive(),teacherId:z.number().int().positive().optional(),teacherIds:z.array(z.number().int().positive()).min(1).max(50).refine(ids=>new Set(ids).size===ids.length).optional()}).refine(row=>Boolean(row.teacherId)!==Boolean(row.teacherIds),'Escolha os professores da turma.')).min(1).max(200).refine(rows=>new Set(rows.map(row=>row.classId)).size===rows.length,'Cada turma só pode aparecer uma vez.')}),req.body);
+    await saveClassRegents(res,input.assignments);
+    res.json({success:true,updated:input.assignments.length});
   });
 
   api.put('/teachers/:id/payroll', async (req,res) => {

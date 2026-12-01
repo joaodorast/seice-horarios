@@ -136,3 +136,18 @@ it('alterna entre 19 horas da grade e 22h30 fixas sem perder a configuração', 
   expect(compute(lessons,[teacher]).grand.minutes).toBe(1140);
   expect(regency.weeklyMinutes).toBe(1350);
 });
+
+describe('duração por disciplina e segmento',()=>{
+ it('Inglês e Educação Física usam 50 minutos no Fund I em CE e JP, sem depender do professor',()=>{
+   for(const classId of [10,13])for(const name of ['Inglês','Língua Inglesa','Educação Física','Ed. Física']){
+     const subject={...subjects[0],id:99,name};
+     const result=compute([lesson(1,classId,99,'07:30','08:20')],[t],undefined,[subject]);
+     expect(result.grand.minutes).toBe(50);
+     expect(result.rows[0].payroll?.regularLessons).toBe(1);
+   }
+ });
+ it('preserva 50 minutos no Médio e a separação de técnico e regular',()=>{
+   const w=compute([lesson(1,11,1,'07:30','08:20'),lesson(1,11,3,'08:20','09:10')]);
+   expect(w.rows[0].payroll).toMatchObject({regularMinutes:50,technicalMinutes:50,regularLessons:1,technicalLessons:1});
+ });
+});

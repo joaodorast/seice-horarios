@@ -167,3 +167,28 @@ describe('regência após remover aulas da turma',()=>{
    expect(after).toMatchObject({classId:c,weeklyMinutes:1350,enabled:false});
  });
 });
+
+describe('definir regentes pelo cadastro de turmas',()=>{
+ it('salva várias turmas juntas, troca a regente sem duplicar e desfaz tudo se uma linha for inválida',async()=>{
+   const t=(await call('POST','/teachers',{name:'Regente seleção rápida',unitId:ce,unitIds:[ce,jp]})).body.id;
+   const replacement=(await call('POST','/teachers',{name:'Regente substituta rápida',unitId:ce,unitIds:[ce]})).body.id;
+   const a=(await call('POST','/classes',{name:'1º ano Fund I lote CE',grade:'Fund I',shift:'manha',unitId:ce})).body.id;
+   const b=(await call('POST','/classes',{name:'1º ano Fund I lote JP',grade:'Fund I',shift:'manha',unitId:jp})).body.id;
+   expect((await call('POST','/classes/regents/batch',{assignments:[{classId:a,teacherId:t},{classId:b,teacherId:t}]})).body.updated).toBe(2);
+   const entries=(await call('GET',`/teachers/${t}`)).body.payrollProfiles.flatMap((p:any)=>p.regencies);
+   expect(entries).toHaveLength(2);expect(entries.every((g:any)=>g.enabled&&g.weeklyMinutes===1350&&g.segment==='fund1')).toBe(true);
+   expect((await call('POST','/classes/regents/batch',{assignments:[{classId:a,teacherIds:[t,replacement]}]})).status).toBe(200);
+   for(const id of [t,replacement]) {
+     const profiles=(await call('GET',`/teachers/${id}`)).body.payrollProfiles;
+     expect(profiles.flatMap((p:any)=>p.regencies).find((g:any)=>g.classId===a)).toMatchObject({enabled:true,weeklyMinutes:1350});
+   }
+   expect((await call('POST','/classes/regents/batch',{assignments:[{classId:a,teacherIds:[t,t]}]})).status).toBe(422);
+   expect((await call('PUT',`/classes/${a}/regent`,{teacherId:replacement})).status).toBe(200);
+   const after=(await call('GET',`/teachers/${t}`)).body.payrollProfiles.flatMap((p:any)=>p.regencies);
+   expect(after.find((g:any)=>g.classId===a).enabled).toBe(false);expect(after.find((g:any)=>g.classId===b).enabled).toBe(true);
+   expect((await call('POST','/classes/regents/batch',{assignments:[{classId:a,teacherId:t},{classId:b,teacherId:replacement}]})).status).toBe(422);
+   const rolledBack=(await call('GET',`/teachers/${replacement}`)).body.payrollProfiles.flatMap((p:any)=>p.regencies);
+   expect(rolledBack.find((g:any)=>g.classId===a).enabled).toBe(true);
+   expect((await call('POST','/classes/regents/batch',{assignments:[{classId:a,teacherId:t},{classId:a,teacherId:replacement}]})).status).toBe(422);
+ });
+});

@@ -5,6 +5,7 @@ import { Page } from '@/components/layout/Page';
 import { DataGate } from '@/components/layout/DataGate';
 import { Badge, Button, Card, EmptyState, IconButton, Menu, SearchInput, Segmented, Select, StatusBadge } from '@/components/ui';
 import { ClassFormModal } from '@/features/ClassForm';
+import { ClassRegents } from '@/features/ClassRegents';
 import { useEntityActions } from '@/features/EntityActions';
 import { ImportButton, TemplateButton } from '@/features/import/ImportDialog';
 import { useScheduleData } from '@/api/hooks';
@@ -81,6 +82,7 @@ export function ClassesPage() {
       description={schedule.data ? `${plural(counts.ativos, 'turma ativa', 'turmas ativas')}${counts.inativos ? ` · ${counts.inativos} inativa(s)` : ''}` : undefined}
       actions={
         <>
+          {schedule.data && <ClassRegents data={schedule.data}/>}
           <TemplateButton kind="classes" />
           <ImportButton kind="classes" />
           <Button variant="primary" icon={<Plus className="size-4" />} onClick={openNew} title="Atalho: N">

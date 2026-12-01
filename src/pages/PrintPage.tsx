@@ -46,6 +46,7 @@ export function PrintPage() {
 
   return (
     <div className="min-h-app bg-canvas print:bg-white">
+      <style>{`@media print { @page { size: A4 portrait; } tfoot { display: table-row-group; } }`}</style>
       <div className="no-print sticky top-0 z-10 border-b border-line bg-surface">
         <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-3 px-4 py-3">
           <Link
@@ -174,7 +175,7 @@ function Sheet({ kind, entityId, data, index }: { kind: Kind; entityId: number; 
         </section>
       )}
       {sections.map((section, si) => (
-        <section key={si} className={cn('print:break-inside-avoid', sections.length > 1 ? 'mb-2.5' : 'mb-4 print:mb-2')}>
+        <section key={si} className={sections.length > 1 ? 'mb-2.5' : 'mb-4 print:mb-2'}>
           {section.title && <h2 className="mb-1.5 text-[13px] font-bold">{section.title}</h2>}
           {section.periods.length === 0 ? (
             <p className="rounded border border-line p-4 text-sm text-muted">Nenhum período configurado para este turno.</p>

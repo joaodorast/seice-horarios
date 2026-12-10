@@ -126,7 +126,7 @@ export function useSaveClass() {
   return useMutation({
     mutationFn: ({ id, input }: { id?: number; input: ClassInput }) =>
       id ? request<SchoolClass>('PUT', `/classes/${id}`, input) : request<SchoolClass>('POST', '/classes', input),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.classes }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: keys.classes }),qc.invalidateQueries({ queryKey: keys.teachers })]),
   });
 }
 
@@ -262,7 +262,7 @@ export function useSaveAssignments() {
 /** Dados que cada importação pode alterar, para atualizar as telas depois de gravar. */
 const IMPORT_AFFECTS: Record<ImportKind, (keyof typeof keys)[]> = {
   teachers: ['teachers'],
-  classes: ['classes'],
+  classes: ['classes', 'teachers'],
   subjects: ['subjects'],
   periods: ['periods'],
   lessons: ['lessons', 'subjects'],

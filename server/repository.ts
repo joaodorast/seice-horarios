@@ -1,3 +1,5 @@
+import { academicClassSegment } from '../shared/academicRules.js';
+import { regencyWeeklyMinutes } from '../shared/payroll.js';
 import { LESSON_LOCK_KEY, type Database, type Row } from './db.js';
 import type {
   AssignmentBatchInput,
@@ -9,7 +11,7 @@ import type {
   SubjectInput,
   TeacherInput,
 } from '../shared/schemas.js';
-import type { Assignment, AvailabilitySlot, Lesson, Period, SchoolClass, Settings, ShiftKey, Subject, SubjectColor, Teacher, Unit } from '../shared/types.js';
+import type { Assignment, AvailabilitySlot, Lesson, Period, SchoolClass, Settings, ShiftKey, Subject, SubjectColor, Teacher, TeacherPayrollProfile, Unit } from '../shared/types.js';
 import type { SegmentKey } from '../shared/segments.js';
 import type { UnitInput } from '../shared/schemas.js';
 
@@ -325,7 +327,21 @@ export function createRepository(db: Database) {
         'UPDATE classes SET name = $1, grade = $2, shift = $3, notes = $4, active = $5, unit_id = COALESCE($6, unit_id), updated_at = now() WHERE id = $7 RETURNING *',
         [collapse(input.name), input.grade, input.shift, input.notes, input.active, input.unitId ?? null, id],
       );
-      return r ? toClass(r) : undefined;
+      if (!r) return undefined;
+      const saved = toClass(r);
+      const segment = academicClassSegment(saved);
+      if (segment) {
+        const teachers = await db.query('SELECT id, payroll_profiles FROM teachers WHERE payroll_profiles @> $1::jsonb', [JSON.stringify([{regencies:[{classId:id}]}])]);
+        for (const teacher of teachers) {
+          const profiles = teacher.payroll_profiles as TeacherPayrollProfile[];
+          const updated = profiles.map(profile=>({...profile,regencies:profile.regencies.map(regency=>regency.classId===id&&regency.segment!==segment
+            ? {...regency,segment,weeklyMinutes:regencyWeeklyMinutes(regency)} : regency)}));
+          if (JSON.stringify(updated)!==JSON.stringify(profiles)) {
+            await db.query('UPDATE teachers SET payroll_profiles=$1::jsonb, updated_at=now() WHERE id=$2', [JSON.stringify(updated),teacher.id]);
+          }
+        }
+      }
+      return saved;
     },
     async setClassActive(id: number, active: boolean): Promise<SchoolClass | undefined> {
       const r = await one('UPDATE classes SET active = $1, updated_at = now() WHERE id = $2 RETURNING *', [active, id]);

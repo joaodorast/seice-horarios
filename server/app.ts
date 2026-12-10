@@ -655,7 +655,11 @@ export function createApp(db: Database, options: { staticDir?: string } = {}) {
     assertClassAccess(res,currentClass);
     assertClassAccess(res,input);
     await assertClassNameFree(input.name, id);
-    res.json(await repo.updateClass(id, input));
+    res.json(await db.transaction(async tx=>{
+      const scoped=createRepository(tx);
+      await scoped.lockLessons();
+      return scoped.updateClass(id,input);
+    }));
   });
 
   api.patch('/classes/:id/status', async (req, res) => {

@@ -1,3 +1,4 @@
+import { notifyAvailabilityChange } from './availabilitySync';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { request } from './client';
 import { load } from './batch';
@@ -16,7 +17,7 @@ export const keys = {
 };
 
 // As leituras passam pelo agrupador: consultas feitas juntas viram uma única requisição.
-export const useTeachers = () => useQuery({ queryKey: keys.teachers, queryFn: () => load<Teacher[]>('teachers') });
+export const useTeachers = () => useQuery({ queryKey: keys.teachers, queryFn: () => load<Teacher[]>('teachers'), refetchOnWindowFocus:'always' });
 export const useClasses = () => useQuery({ queryKey: keys.classes, queryFn: () => load<SchoolClass[]>('classes') });
 export const useSubjects = () => useQuery({ queryKey: keys.subjects, queryFn: () => load<Subject[]>('subjects') });
 export const usePeriods = () => useQuery({ queryKey: keys.periods, queryFn: () => load<Period[]>('periods') });
@@ -108,7 +109,7 @@ export function useSaveAvailability() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, input }: { id: number; input: AvailabilityInput }) => request<Teacher>('PUT', `/teachers/${id}/availability`, input),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.teachers }),
+    onSuccess: (_teacher,{id}) => {notifyAvailabilityChange(id);return qc.invalidateQueries({ queryKey: keys.teachers });},
   });
 }
 

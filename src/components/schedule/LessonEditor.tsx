@@ -1,3 +1,6 @@
+import { isAvailable } from '@shared/availability';
+import { useQueryClient } from '@tanstack/react-query';
+import { keys } from '@/api/hooks';
 import { useUnits } from '@/api/units';
 import { displayPeriods, ScheduleDisplay, useScheduleDisplay } from './ScheduleDisplay';
 import { useEffect, useMemo, useState } from 'react';
@@ -131,6 +134,7 @@ function LessonForm({ request, data, onClose }: { request: EditorRequest; data: 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [serverIssues, setServerIssues] = useState<LessonIssue[] | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const queryClient=useQueryClient();
   const save = useSaveLesson();
   const toast = useToast();
   const editingId = request.mode === 'edit' ? request.lesson.id : undefined;
@@ -204,13 +208,18 @@ function LessonForm({ request, data, onClose }: { request: EditorRequest; data: 
     const sameDay = otherLessons.filter((l) => l.weekday === form.weekday && overlaps(l.start, l.end, p.start, p.end));
     const classBusy = form.classId !== null && sameDay.some((l) => l.classId === form.classId);
     const teacherBusy = form.teacherId !== null && sameDay.some((l) => l.teacherId === form.teacherId);
-    return { classBusy, teacherBusy };
+    const occupants=sameDay.filter(l=>l.classId===form.classId||(form.teacherId!==null&&l.teacherId===form.teacherId));
+    return { classBusy, teacherBusy,occupants,unavailable:Boolean(teacher?.active)&&!isAvailable(teacher,form.weekday,p.start,p.end) };
   }
 
   const timesReady = TIME_PATTERN.test(form.start) && TIME_PATTERN.test(form.end);
   const savedDayLessons = data.lessons.filter(l => l.classId === form.classId && l.weekday === form.weekday);
   const canFinishDay = request.mode === 'create' && savedDayLessons.length > 0 && !form.start && !form.end;
 
+
+  // Uma restrição antiga não deve continuar bloqueando após receber o cadastro atualizado.
+  // Conflitos de aulas, inclusive os de outra unidade, permanecem para nova conferência.
+  useEffect(()=>{setServerIssues(old=>old?.filter(issue=>issue.code!=='teacher-unavailable')??null);},[data.teachers]);
 
   const liveIssues = useMemo(() => {
     if (!form.classId || (!form.teacherId && !form.noTeacher) || !timesReady) return [];
@@ -220,7 +229,9 @@ function LessonForm({ request, data, onClose }: { request: EditorRequest; data: 
     );
   }, [form, data, editingId, timesReady]);
 
-  const issues = serverIssues ?? liveIssues;
+  const issues = serverIssues?.length
+    ? [...serverIssues,...liveIssues.filter(issue=>!serverIssues.some(saved=>saved.code===issue.code&&saved.relatedLessonId===issue.relatedLessonId&&saved.message===issue.message))]
+    : liveIssues;
   const blocking = hasBlockingIssues(issues);
   const errorsList = issues.filter((i) => i.severity === 'error');
   const warningsList = issues.filter((i) => i.severity === 'warning');
@@ -506,8 +517,9 @@ function LessonForm({ request, data, onClose }: { request: EditorRequest; data: 
                               {p.start}–{p.end}
                             </span>
                           </span>
-                          <PeriodTag classBusy={status.classBusy} teacherBusy={status.teacherBusy} ready={Boolean(form.classId || form.teacherId)} />
+                          <PeriodTag classBusy={status.classBusy} teacherBusy={status.teacherBusy} unavailable={status.unavailable} ready={Boolean(form.classId || form.teacherId)} />
                         </button>
+                        {status.occupants.length>0&&<div className="-mt-1 mb-1 rounded-b border border-t-0 border-line px-3 py-2 text-xs text-ink-2">{status.occupants.map(lesson=><p key={lesson.id}><strong>{data.teachers.find(t=>t.id===lesson.teacherId)?.name??'Sem professor'}</strong> · {data.classes.find(c=>c.id===lesson.classId)?.name??'Turma'} · {data.subjects.find(s=>s.id===lesson.subjectId)?.name??'Sem disciplina'} · <span className="tabular">{lesson.start}–{lesson.end}</span></p>)}</div>}
                       </div>
                     );
                   })}
@@ -572,6 +584,7 @@ function LessonForm({ request, data, onClose }: { request: EditorRequest; data: 
                 <li key={`${issue.code}-${i}`}>
                   <span className="font-medium">{issue.message}</span>
                   <span className="block text-[13px] opacity-80">{issue.hint}</span>
+                  {issue.code==='teacher-unavailable'&&teacher&&<div className="mt-2 flex flex-wrap gap-2"><Link to={`/professores/${teacher.id}`} target="_blank" rel="noopener noreferrer" className="font-semibold underline">Editar disponibilidade de {teacher.name}</Link><Button type="button" size="sm" onClick={()=>void queryClient.invalidateQueries({queryKey:keys.teachers})}>Atualizar horários cadastrados</Button></div>}
                   {issue.code === 'day-disabled' && (
                     <Link to="/configuracoes" onClick={onClose} className="mt-0.5 inline-flex items-center gap-1 text-[13px] font-semibold underline underline-offset-2">
                       <Settings2 className="size-3.5" /> Abrir configurações
@@ -634,11 +647,12 @@ function LessonForm({ request, data, onClose }: { request: EditorRequest; data: 
   );
 }
 
-function PeriodTag({ classBusy, teacherBusy, ready }: { classBusy: boolean; teacherBusy: boolean; ready: boolean }) {
+function PeriodTag({ classBusy, teacherBusy, ready,unavailable }: { classBusy: boolean; teacherBusy: boolean; ready: boolean;unavailable:boolean }) {
   if (!ready) return null;
   if (classBusy && teacherBusy) return <Tag tone="danger">Ocupado</Tag>;
   if (classBusy) return <Tag tone="danger">Turma ocupada</Tag>;
   if (teacherBusy) return <Tag tone="danger">Prof. ocupado</Tag>;
+  if(unavailable)return <Tag tone="danger">Fora da disponibilidade</Tag>;
   return <Tag tone="success">Livre</Tag>;
 }
 

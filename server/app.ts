@@ -502,7 +502,8 @@ export function createApp(db: Database, options: { staticDir?: string } = {}) {
       for(const teacherId of teacherIds) {
       const teacher=(await scoped.getTeacher(teacherId))!;
       const profile=teacher.payrollProfiles?.find(p=>p.unitId===schoolClass.unitId)??{unitId:schoolClass.unitId!,references:[],regencies:[]};
-      await scoped.setTeacherPayroll(teacher.id,{...profile,regencies:[...profile.regencies.filter(g=>g.classId!==classId),{classId,segment,weekdays:[1,2,3,4,5],weeklyMinutes:input.weeklyMinutes??(segment==='infantil'?1200:1350),enabled:input.enabled!==false}]});
+      const existingRegency=profile.regencies.find(g=>g.classId===classId);
+      await scoped.setTeacherPayroll(teacher.id,{...profile,regencies:[...profile.regencies.filter(g=>g.classId!==classId),{classId,segment,weekdays:existingRegency?.weekdays??[1,2,3,4,5],weeklyMinutes:input.weeklyMinutes??(segment==='infantil'?1200:1350),enabled:input.enabled!==false}]});
       }
       }
     });

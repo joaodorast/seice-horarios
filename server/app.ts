@@ -1,3 +1,4 @@
+import { academicClassSegment } from '../shared/academicRules.js';
 import { reviewAssignments } from '../shared/assignmentReview.js';
 import {matchesClassScope,type ClassScopeRule} from './coordination.js';
 import { installAcademicRules } from './academicRules.js';
@@ -472,7 +473,7 @@ export function createApp(db: Database, options: { staticDir?: string } = {}) {
     res.json({updated: input.teacherIds.length});
   });
 
-  async function saveClassRegents(res: Response, assignments: {classId:number;teacherId?:number;teacherIds?:number[];weeklyMinutes?:number}[]) {
+  async function saveClassRegents(res: Response, assignments: {classId:number;teacherId?:number;teacherIds?:number[];weeklyMinutes?:number;enabled?:boolean}[]) {
     await db.transaction(async tx=>{
       const scoped=createRepository(tx);
       await scoped.lockLessons();
@@ -482,8 +483,8 @@ export function createApp(db: Database, options: { staticDir?: string } = {}) {
       if(!schoolClass)throw new HttpError(404,'not_found','Turma não encontrada.');
       assertClassAccess(res,schoolClass);
       assertUnitAccess(res,schoolClass.unitId!);
-      const label=(schoolClass.name+' '+schoolClass.grade).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-      if(!/fund\.?\s*(i\b|1\b)|fundamental\s*(i\b|1\b)/.test(label))throw new HttpError(422,'wrong_segment','Esta opção é para turmas do Fundamental I.');
+      const segment=academicClassSegment(schoolClass);
+      if(segment!=='fund1'&&segment!=='infantil')throw new HttpError(422,'wrong_segment','Escolha uma turma de Educação Infantil ou Fundamental I.');
       const teacherIds=input.teacherIds??[input.teacherId!];
       for(const teacherId of teacherIds) {
       const teacher=await scoped.getTeacher(teacherId);
@@ -501,7 +502,7 @@ export function createApp(db: Database, options: { staticDir?: string } = {}) {
       for(const teacherId of teacherIds) {
       const teacher=(await scoped.getTeacher(teacherId))!;
       const profile=teacher.payrollProfiles?.find(p=>p.unitId===schoolClass.unitId)??{unitId:schoolClass.unitId!,references:[],regencies:[]};
-      await scoped.setTeacherPayroll(teacher.id,{...profile,regencies:[...profile.regencies.filter(g=>g.classId!==classId),{classId,segment:'fund1',weekdays:[1,2,3,4,5],weeklyMinutes:input.weeklyMinutes??1350,enabled:true}]});
+      await scoped.setTeacherPayroll(teacher.id,{...profile,regencies:[...profile.regencies.filter(g=>g.classId!==classId),{classId,segment,weekdays:[1,2,3,4,5],weeklyMinutes:input.weeklyMinutes??(segment==='infantil'?1200:1350),enabled:input.enabled!==false}]});
       }
       }
     });
@@ -512,7 +513,7 @@ export function createApp(db: Database, options: { staticDir?: string } = {}) {
     res.json({success:true});
   });
   api.post('/classes/regents/batch',async(req,res)=>{
-    const input=parse(z.object({assignments:z.array(z.object({classId:z.number().int().positive(),teacherId:z.number().int().positive().optional(),weeklyMinutes:z.number().int().min(1).max(10080).optional(),teacherIds:z.array(z.number().int().positive()).min(1).max(50).refine(ids=>new Set(ids).size===ids.length).optional()}).refine(row=>Boolean(row.teacherId)!==Boolean(row.teacherIds),'Escolha os professores da turma.')).min(1).max(200).refine(rows=>new Set(rows.map(row=>row.classId)).size===rows.length,'Cada turma só pode aparecer uma vez.')}),req.body);
+    const input=parse(z.object({assignments:z.array(z.object({classId:z.number().int().positive(),teacherId:z.number().int().positive().optional(),weeklyMinutes:z.number().int().min(1).max(10080).optional(),enabled:z.boolean().optional(),teacherIds:z.array(z.number().int().positive()).max(50).refine(ids=>new Set(ids).size===ids.length).optional()}).refine(row=>Boolean(row.teacherId)!==Boolean(row.teacherIds),'Escolha os professores da turma.')).min(1).max(200).refine(rows=>new Set(rows.map(row=>row.classId)).size===rows.length,'Cada turma só pode aparecer uma vez.')}),req.body);
     await saveClassRegents(res,input.assignments);
     res.json({success:true,updated:input.assignments.length});
   });
@@ -533,8 +534,10 @@ export function createApp(db: Database, options: { staticDir?: string } = {}) {
         const schoolClass = await scoped.getClass(regency.classId);
         if(!schoolClass || schoolClass.unitId !== input.unitId)throw new HttpError(422,'wrong_unit','A regência precisa ser de uma turma desta unidade.');
         assertClassAccess(res,schoolClass);
+        regency.segment=academicClassSegment(schoolClass)??regency.segment;
+        const alreadyActive=teacher.payrollProfiles?.some(p=>p.unitId===input.unitId&&p.regencies.some(r=>r.classId===regency.classId&&r.enabled!==false));
         const others = await scoped.listTeachers();
-        if(regency.enabled!==false && others.some((other)=>other.id!==id && other.payrollProfiles?.some((p)=>p.unitId===input.unitId && p.regencies.some((r)=>r.enabled!==false && r.classId===regency.classId))))throw new HttpError(409,'regency_exists','Esta turma já possui regente cadastrado. Revise o professor antes de trocar.');
+        if(!alreadyActive && regency.enabled!==false && others.some((other)=>other.id!==id && other.payrollProfiles?.some((p)=>p.unitId===input.unitId && p.regencies.some((r)=>r.enabled!==false && r.classId===regency.classId))))throw new HttpError(409,'regency_exists','Esta turma já possui regente. Abra Gerenciar regentes, remova o nome antigo e adicione o novo.');
       }
       const classList=await scoped.listClasses();
       const hidden=teacher.payrollProfiles?.find(p=>p.unitId===input.unitId)?.regencies.filter(g=>{const c=classList.find(c=>c.id===g.classId);return c&&!canReadClass(res,c);})??[];

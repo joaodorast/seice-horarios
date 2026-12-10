@@ -276,7 +276,7 @@ export const teacherPayrollSchema = z.object({
   defaultWeeklyMinutes: z.number().int().min(1).max(10080).optional(),
   defaultRegencySegment: z.enum(SEGMENT_KEYS).optional(),
   unitId: z.number().int().positive(),
-  references: z.array(z.object({label: z.string().trim().min(1).max(120),kind:z.enum(['regular','technical']),weeklyLessons:z.number().int().min(0).max(100)})).max(30),
+  references: z.array(z.object({label: z.string().trim().max(120),kind:z.enum(['regular','technical']),weeklyLessons:z.number().int().min(0).max(100)})).max(30).transform(rows=>rows.filter(row=>row.label||row.weeklyLessons>0)).refine(rows=>rows.every(row=>row.label.length>0),'Preencha a disciplina/curso da carga de referência ou remova a linha.'),
   regencies: z.array(z.object({classId:z.number().int().positive(),segment:z.enum(SEGMENT_KEYS),enabled:z.boolean().optional(),weeklyMinutes:z.number().int().min(1).max(10080).optional(),weekdays:z.array(weekday).min(1).max(6).transform((days)=>[...new Set(days)].sort())})).max(10),
 }).superRefine((input,ctx)=>{
   if(new Set(input.regencies.map((r)=>r.classId)).size!==input.regencies.length)ctx.addIssue({code:'custom',path:['regencies'],message:'A mesma turma não pode ter duas regências para este professor.'});

@@ -19,7 +19,7 @@ const fold=(v:string)=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLower
 export function academicClassSegment(c:SchoolClass):SegmentKey|null {
  const text=fold(`${c.grade} ${c.name}`);
  if(/tecnico|enfermagem|administracao|informatica/.test(text))return 'tecnico';
- if(/infantil|maternal|bercario|pre[- ]?escola/.test(text))return 'infantil';
+ if(/infantil|maternal|bercario|pre[- ]?escola|\bpre\s*[- ]*i{1,2}\b/.test(text))return 'infantil';
  if(/fund(?:amental)?\.?\s*(ii\b|2\b)/.test(text))return 'fund2';
  if(/fund(?:amental)?\.?\s*(i\b|1\b)/.test(text))return 'fund1';
  if(/medio/.test(text))return 'medio';

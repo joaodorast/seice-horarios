@@ -1,8 +1,10 @@
+import { ClassRegents } from '@/features/ClassRegents';
+import { academicClassSegment } from '@shared/academicRules';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Card, Input, useToast } from '@/components/ui';
 import { useUnits } from '@/api/units';
 import { useSaveTeacherPayroll, type ScheduleData } from '@/api/hooks';
-import { errorMessage } from '@/api/client';
+import { ApiError, errorMessage } from '@/api/client';
 import type { Teacher, TeacherPayrollProfile, Weekday } from '@shared/types';
 import { WEEKDAY_SHORT } from '@shared/labels';
 import { formatHours } from '@/lib/format';
@@ -10,6 +12,7 @@ import { regencyWeeklyMinutes } from '@shared/payroll';
 import { SEGMENT_KEYS, SEGMENT_LABEL, type SegmentKey } from '@shared/segments';
 export function TeacherPayrollSettings({teacher,data,regencyOnly=false,onDirtyChange,onBusyChange,onRequestChange}:{teacher:Teacher;data:ScheduleData;regencyOnly?:boolean;onDirtyChange?:(dirty:boolean)=>void;onBusyChange?:(busy:boolean)=>void;onRequestChange?:(action:()=>void)=>void}) {
   const {data:units=[]}=useUnits();
+  const [manageRequest,setManageRequest]=useState(0);
   const [busy,setBusy]=useState(false);
   const reportBusy=useCallback((value:boolean)=>{setBusy(value);onBusyChange?.(value);},[onBusyChange]);
   const available=units.filter((unit)=>teacher.unitIds?.includes(unit.id)||teacher.unitId===unit.id);
@@ -18,12 +21,13 @@ export function TeacherPayrollSettings({teacher,data,regencyOnly=false,onDirtyCh
   return <Card className={regencyOnly ? "p-5 [&_select]:h-12 [&_input[type=checkbox]]:size-5 [&_fieldset_label]:rounded-lg [&_fieldset_label]:border [&_fieldset_label]:border-line [&_fieldset_label]:px-3 [&_fieldset_label]:py-3 [&_fieldset_label]:gap-2 [&_fieldset_label:has(input:checked)]:bg-brand-soft" : "p-5"}>
     <h2 className="text-lg font-bold">{regencyOnly ? `Regência de ${teacher.name}` : 'Carga horária para relatórios'}</h2>
     <p className="mt-1 text-sm text-muted">{regencyOnly ? 'Escolha a unidade e a turma. Defina as horas e os minutos fixos da semana e marque os dias de regência.' : 'Informe a carga de referência da escola ou as turmas em que este professor é regente. Isso não cria nem altera aulas na grade.'}</p>
+    <div className="mt-3"><ClassRegents data={data} openRequest={manageRequest}/><p className="mt-1 text-xs text-muted">Troque ou remova regentes por turma, nas duas unidades.</p></div>
     {unit && <><label className="mt-4 block text-sm font-semibold">Unidade
       <select className="mt-1 h-10 w-full rounded-md border border-line-strong px-3" disabled={busy} value={unit.id} onChange={(event)=>{const id=Number(event.target.value),action=()=>setChosen(id);if(onRequestChange)onRequestChange(action);else action();}}>{available.map((u)=><option key={u.id} value={u.id}>{u.code} - {u.name}</option>)}</select>
-    </label><PayrollForm key={`${unit.id}-${teacher.updatedAt}`} teacher={teacher} data={data} unitId={unit.id} regencyOnly={regencyOnly} onDirtyChange={onDirtyChange} onBusyChange={reportBusy} /></>}
+    </label><PayrollForm key={`${unit.id}-${teacher.updatedAt}`} teacher={teacher} data={data} unitId={unit.id} onManageRegents={()=>setManageRequest(n=>n+1)} regencyOnly={regencyOnly} onDirtyChange={onDirtyChange} onBusyChange={reportBusy} /></>}
   </Card>;
 }
-function PayrollForm({teacher,data,unitId,regencyOnly,onDirtyChange,onBusyChange}:{teacher:Teacher;data:ScheduleData;unitId:number;regencyOnly?:boolean;onDirtyChange?:(dirty:boolean)=>void;onBusyChange?:(busy:boolean)=>void}) {
+function PayrollForm({teacher,data,unitId,regencyOnly,onDirtyChange,onBusyChange,onManageRegents}:{teacher:Teacher;data:ScheduleData;unitId:number;regencyOnly?:boolean;onManageRegents:()=>void;onDirtyChange?:(dirty:boolean)=>void;onBusyChange?:(busy:boolean)=>void}) {
   const [draft,setDraft]=useState<TeacherPayrollProfile>(()=>teacher.payrollProfiles?.find((p)=>p.unitId===unitId)??{unitId,references:[],regencies:[]});
   const save=useSaveTeacherPayroll();const toast=useToast();
   const original=teacher.payrollProfiles?.find((p)=>p.unitId===unitId)??{unitId,references:[],regencies:[]};
@@ -44,7 +48,7 @@ function PayrollForm({teacher,data,unitId,regencyOnly,onDirtyChange,onBusyChange
     </section>}
     <section><h3 className="font-bold">Regência com carga fixa</h3><p className="mt-1 text-sm text-muted">Defina a carga fixa semanal do regente em horas e minutos. Cada turma é contada uma vez, independente das disciplinas ou tempos na grade. Os dias informados distribuem esse total nos relatórios.</p>
       {draft.defaultWeeklyMinutes!==undefined&&<p className="mt-3 rounded-lg border border-line bg-brand-soft p-3 text-sm">Carga pré-definida para novas regências nesta unidade: <strong>{formatHours(draft.defaultWeeklyMinutes)} por semana</strong>{draft.defaultRegencySegment&&<> · {SEGMENT_LABEL[draft.defaultRegencySegment]}</>}. Escolha a turma ao adicionar a regência.</p>}<div className="mt-3 space-y-3">{draft.regencies.map((entry,index)=><div key={index} className="space-y-3 rounded-lg border border-line p-3">
-        <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold">Turma de regência<select aria-label={`Turma de regência ${index+1}`} className="mt-1 h-10 w-full rounded border border-line-strong px-2 text-sm" value={entry.classId} onChange={(e)=>setDraft({...draft,regencies:draft.regencies.map((v,i)=>i===index?{...v,classId:Number(e.target.value)}:v)})}><option value={0}>Escolha a turma</option>{classes.map((c)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold">Turma de regência<select aria-label={`Turma de regência ${index+1}`} className="mt-1 h-10 w-full rounded border border-line-strong px-2 text-sm" value={entry.classId} onChange={(e)=>setDraft({...draft,regencies:draft.regencies.map((v,i)=>i===index?{...v,classId:Number(e.target.value),segment:(classes.find(c=>c.id===Number(e.target.value))?academicClassSegment(classes.find(c=>c.id===Number(e.target.value))!):null)??v.segment,weeklyMinutes:(classes.find(c=>c.id===Number(e.target.value))?academicClassSegment(classes.find(c=>c.id===Number(e.target.value))!):null)==='infantil'?1200:1350}:v)})}><option value={0}>Escolha a turma</option>{classes.map((c)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <label className="text-sm font-semibold">Regra de regência<select className="mt-1 h-10 w-full rounded border border-line-strong px-2 text-sm" value={entry.segment} onChange={(e)=>setDraft({...draft,regencies:draft.regencies.map((v,i)=>i===index?{...v,segment:e.target.value as SegmentKey}:v)})}>{SEGMENT_KEYS.map((segment)=><option key={segment} value={segment}>{SEGMENT_LABEL[segment]}</option>)}</select></label></div>
         <fieldset disabled={save.isPending} className="space-y-3">
           <legend className="mb-2 text-sm font-semibold">Forma de contagem desta turma</legend>
@@ -73,6 +77,6 @@ function PayrollForm({teacher,data,unitId,regencyOnly,onDirtyChange,onBusyChange
       </div>)}</div>
       <Button className="mt-3" disabled={!classes.length} onClick={()=>setDraft({...draft,regencies:[...draft.regencies,{classId:0,segment:draft.defaultRegencySegment??'fund1',enabled:true,weeklyMinutes:draft.defaultWeeklyMinutes??1350,weekdays:[1,2,3,4,5]}]})}>Adicionar turma de regência</Button>
     </section>
-    <Button variant="primary" disabled={!dirty} loading={save.isPending} onClick={async()=>{if(draft.regencies.some((r)=>!r.classId||!r.weekdays.length||!Number.isInteger(regencyWeeklyMinutes(r))||regencyWeeklyMinutes(r)<1||regencyWeeklyMinutes(r)>10080)){toast.error('Revise a regência','Escolha uma turma, pelo menos um dia e uma carga fixa maior que zero, de até 168 horas semanais.');return;}try{await save.mutateAsync({id:teacher.id,input:draft});toast.success('Carga para relatórios salva');}catch(error){toast.error('Não foi possível salvar',errorMessage(error));}}}>{regencyOnly?'Salvar regências':'Salvar carga para relatórios'}</Button>
+    <Button variant="primary" disabled={!dirty} loading={save.isPending} onClick={async()=>{if(draft.regencies.some((r)=>!r.classId||!r.weekdays.length||!Number.isInteger(regencyWeeklyMinutes(r))||regencyWeeklyMinutes(r)<1||regencyWeeklyMinutes(r)>10080)){toast.error('Revise a regência','Escolha uma turma, pelo menos um dia e uma carga fixa maior que zero, de até 168 horas semanais.');return;}try{await save.mutateAsync({id:teacher.id,input:{...draft,references:draft.references.filter(r=>r.label.trim()||r.weeklyLessons>0)}});toast.success('Carga para relatórios salva');}catch(error){if(error instanceof ApiError&&error.code==='regency_exists'){onManageRegents();toast.info('Corrija a regência nesta tela','Pesquise a turma, remova o nome antigo, adicione o novo e salve.');}else toast.error('Não foi possível salvar',errorMessage(error));}}}>{regencyOnly?'Salvar regências':'Salvar carga para relatórios'}</Button>
   </div>;
 }

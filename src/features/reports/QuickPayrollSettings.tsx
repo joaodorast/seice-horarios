@@ -1,8 +1,9 @@
+import { ClassRegents } from '@/features/ClassRegents';
 import { useEffect, useState } from 'react';
 import { Button, Card, Input, useToast } from '@/components/ui';
 import { useUnits } from '@/api/units';
 import { useSaveTeacherPayroll, type ScheduleData } from '@/api/hooks';
-import { errorMessage } from '@/api/client';
+import { ApiError, errorMessage } from '@/api/client';
 import type { Teacher, TeacherPayrollProfile } from '@shared/types';
 import { SEGMENT_KEYS, SEGMENT_LABEL, type SegmentKey } from '@shared/segments';
 import { academicClassSegment } from '@shared/academicRules';
@@ -22,6 +23,7 @@ type Props = {
 export function QuickPayrollSettings(props: Props) {
   const {data: units = []} = useUnits();
   const available = units.filter((unit) => props.teacher.unitIds?.includes(unit.id) || props.teacher.unitId === unit.id);
+  const [manageRequest,setManageRequest]=useState(0);
   const [chosenUnit, setChosenUnit] = useState<number | null>(null);
   const unit = available.find((unit) => unit.id === chosenUnit) ?? available[0];
   return <Card className="border-2 border-line-strong p-4 sm:p-5">
@@ -33,19 +35,20 @@ export function QuickPayrollSettings(props: Props) {
         {available.map((unit) => <option key={unit.id} value={unit.id}>{unit.code} — {unit.name}</option>)}
       </select>
     </label>}
-    {unit && <QuickPayrollForm key={`${unit.id}-${props.teacher.updatedAt}`} {...props} unitId={unit.id} />}
+    <div className="mt-3"><ClassRegents data={props.data} openRequest={manageRequest}/></div>
+    {unit && <QuickPayrollForm key={`${unit.id}-${props.teacher.updatedAt}`} {...props} onManageRegents={()=>setManageRequest(n=>n+1)} unitId={unit.id} />}
     <Button className="mt-4" onClick={props.onOpenDetails}>Configuração completa · turma, segmento e dias</Button>
   </Card>;
 }
 
-function QuickPayrollForm({teacher, data, unitId, onDirtyChange, onBusyChange, onRequestChange}: Props & {unitId: number}) {
+function QuickPayrollForm({teacher, data, unitId, onDirtyChange, onBusyChange, onRequestChange,onManageRegents}: Props & {unitId: number;onManageRegents:()=>void}) {
   const profile: TeacherPayrollProfile = teacher.payrollProfiles?.find((profile) => profile.unitId === unitId) ?? {unitId, references: [], regencies: []};
   const classes = data.classes.filter((schoolClass) => schoolClass.unitId === unitId && schoolClass.active);
   const [classId, setClassId] = useState(profile.regencies[0]?.classId ?? 0);
   const saved = profile.regencies.find((regency) => regency.classId === classId);
   const schoolClass = classes.find((schoolClass) => schoolClass.id === classId);
   const initialMinutes = saved ? regencyWeeklyMinutes(saved) : profile.defaultWeeklyMinutes ?? 1350;
-  const initialSegment = saved?.segment ?? profile.defaultRegencySegment ?? (schoolClass && academicClassSegment(schoolClass)) ?? 'fund1';
+  const initialSegment = (schoolClass && academicClassSegment(schoolClass)) ?? saved?.segment ?? profile.defaultRegencySegment ?? 'fund1';
   const [editing, setEditing] = useState(false);
   const [fixed, setFixed] = useState(saved ? saved.enabled !== false : false);
   const [hours, setHours] = useState(Math.floor(initialMinutes / 60));
@@ -69,8 +72,8 @@ function QuickPayrollForm({teacher, data, unitId, onDirtyChange, onBusyChange, o
   function resetValues(nextClassId = classId, preserveMode = false) {
     const entry = profile.regencies.find((regency) => regency.classId === nextClassId);
     const nextClass = classes.find((schoolClass) => schoolClass.id === nextClassId);
-    const nextSegment = entry?.segment ?? (nextClass && academicClassSegment(nextClass)) ?? profile.defaultRegencySegment ?? 'fund1';
-    const value = entry ? regencyWeeklyMinutes(entry) : profile.defaultWeeklyMinutes ?? (nextSegment === 'infantil' ? 1200 : 1350);
+    const nextSegment = (nextClass && academicClassSegment(nextClass)) ?? entry?.segment ?? profile.defaultRegencySegment ?? 'fund1';
+    const value = entry ? regencyWeeklyMinutes(entry) : (nextSegment === 'infantil' ? 1200 : 1350);
     setClassId(nextClassId);
     setFixed(entry ? entry.enabled !== false : preserveMode ? fixed : false);
     setHours(Math.floor(value / 60));
@@ -96,7 +99,7 @@ function QuickPayrollForm({teacher, data, unitId, onDirtyChange, onBusyChange, o
       toast.success('Carga horária atualizada');
       setEditing(false);
     } catch (error) {
-      toast.error('Não foi possível salvar', errorMessage(error));
+      if(error instanceof ApiError&&error.code==='regency_exists'){onManageRegents();toast.info('Corrija a regência nesta tela','Pesquise a turma, remova o nome antigo e selecione a professora atual.');}else toast.error('Não foi possível salvar', errorMessage(error));
     }
   }
 

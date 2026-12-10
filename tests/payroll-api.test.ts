@@ -117,7 +117,9 @@ it('salva e reativa a carga fixa preservando as horas configuradas', async () =>
 
 it('permite carga fixa em todos os segmentos cadastrados', async () => {
   for (const segment of ['infantil','fund1','fund2','medio','tecnico','multidisciplinar']) {
-    const input={unitId:ce,references:[],regencies:[{classId:ceClass,segment,weekdays:[1,2,3,4,5],weeklyMinutes:975,enabled:true}]};
+    const grade={infantil:'Educação Infantil',fund1:'Fund I',fund2:'Fund II',medio:'Ensino Médio',tecnico:'Técnico',multidisciplinar:'Multidisciplinar'}[segment];
+    const classId=(await call('POST','/classes',{name:`Turma carga ${segment}`,grade,shift:'manha',unitId:ce})).body.id;
+    const input={unitId:ce,references:[],regencies:[{classId,segment,weekdays:[1,2,3,4,5],weeklyMinutes:975,enabled:true}]};
     expect((await call('PUT',`/teachers/${teacher}/payroll`,input)).status).toBe(200);
     const saved=(await call('GET',`/teachers/${teacher}`)).body.payrollProfiles.find((p:any)=>p.unitId===ce).regencies[0];
     expect(saved).toMatchObject({segment,weeklyMinutes:975,enabled:true});
@@ -191,5 +193,43 @@ describe('definir regentes pelo cadastro de turmas',()=>{
    const rolledBack=(await call('GET',`/teachers/${replacement}`)).body.payrollProfiles.flatMap((p:any)=>p.regencies);
    expect(rolledBack.find((g:any)=>g.classId===a).enabled).toBe(true);
    expect((await call('POST','/classes/regents/batch',{assignments:[{classId:a,teacherId:t},{classId:a,teacherId:replacement}]})).status).toBe(422);
+ });
+});
+
+
+describe('corrigir regências após mudança de turma',()=>{
+ it('ignora referência vazia sem perder a carga e explica referência incompleta',async()=>{
+  const t=(await call('POST','/teachers',{name:'Regente formulário vazio',unitId:ce,unitIds:[ce]})).body.id;
+  const c=(await call('POST','/classes',{name:'2º ano Fund I referências',grade:'Fund I',shift:'tarde',unitId:ce})).body.id;
+  const input={unitId:ce,references:[{label:'',kind:'regular',weeklyLessons:0}],regencies:[{classId:c,segment:'infantil',weeklyMinutes:1350,weekdays:[1,2,3,4,5]}]};
+  const result=await call('PUT',`/teachers/${t}/payroll`,input);expect(result.status).toBe(200);
+  expect(result.body.payrollProfiles[0]).toMatchObject({references:[],regencies:[{classId:c,segment:'fund1',weeklyMinutes:1350}]});
+  const invalid=await call('PUT',`/teachers/${t}/payroll`,{...input,references:[{label:'',kind:'regular',weeklyLessons:4}]});expect(invalid.status).toBe(422);expect(JSON.stringify(invalid.body)).toContain('disciplina/curso');
+ });
+ it('troca regente, permite retirar a última e preserva aulas, referências e outra unidade',async()=>{
+  const t=(await call('POST','/teachers',{name:'Regente antiga CE JP',unitId:ce,unitIds:[ce,jp]})).body.id;
+  const n=(await call('POST','/teachers',{name:'Regente nova CE',unitId:ce,unitIds:[ce]})).body.id;
+  const c=(await call('POST','/classes',{name:'PRÉ II TARDE CE teste',grade:'Pré II',shift:'tarde',unitId:ce})).body.id;
+  const j=(await call('POST','/classes',{name:'Maternal JP teste',grade:'Educação Infantil',shift:'manha',unitId:jp})).body.id;
+  expect((await call('POST','/classes/regents/batch',{assignments:[{classId:c,teacherIds:[t]},{classId:j,teacherIds:[t]}]})).status).toBe(200);
+  expect((await call('GET',`/teachers/${t}`)).body.payrollProfiles.flatMap((p:any)=>p.regencies).every((r:any)=>r.segment==='infantil'&&r.weeklyMinutes===1200)).toBe(true);
+  expect((await call('POST','/classes/regents/batch',{assignments:[{classId:c,teacherIds:[n]}]})).status).toBe(200);
+  let old=(await call('GET',`/teachers/${t}`)).body.payrollProfiles.flatMap((p:any)=>p.regencies);expect(old.find((r:any)=>r.classId===c).enabled).toBe(false);expect(old.find((r:any)=>r.classId===j).enabled).toBe(true);
+  expect((await call('POST','/classes/regents/batch',{assignments:[{classId:c,teacherIds:[n],enabled:false,weeklyMinutes:1200}]})).status).toBe(200);
+  expect((await call('GET',`/teachers/${n}`)).body.payrollProfiles[0].regencies[0]).toMatchObject({enabled:false,weeklyMinutes:1200});
+  expect((await call('POST','/classes/regents/batch',{assignments:[{classId:c,teacherIds:[n],enabled:true,weeklyMinutes:1200}]})).status).toBe(200);
+  expect((await call('GET',`/teachers/${n}`)).body.payrollProfiles[0].regencies[0].enabled).toBe(true);
+  expect((await call('POST','/classes/regents/batch',{assignments:[{classId:c,teacherIds:[]}]})).status).toBe(200);
+  expect((await call('GET',`/teachers/${n}`)).body.payrollProfiles[0].regencies[0].enabled).toBe(false);
+ });
+ it('permite editar ou remover regência existente compartilhada sem conflito com a outra professora',async()=>{
+  const a=(await call('POST','/teachers',{name:'Regência conjunta A',unitId:ce,unitIds:[ce]})).body.id;
+  const b=(await call('POST','/teachers',{name:'Regência conjunta B',unitId:ce,unitIds:[ce]})).body.id;
+  const c=(await call('POST','/classes',{name:'3º ano Fund I conjunto',grade:'Fund I',shift:'tarde',unitId:ce})).body.id;
+  expect((await call('POST','/classes/regents/batch',{assignments:[{classId:c,teacherIds:[a,b]}]})).status).toBe(200);
+  const profile=(await call('GET',`/teachers/${a}`)).body.payrollProfiles[0];profile.regencies[0].weeklyMinutes=1200;
+  expect((await call('PUT',`/teachers/${a}/payroll`,profile)).status).toBe(200);
+  expect((await call('PUT',`/teachers/${a}/payroll`,{...profile,regencies:[]})).status).toBe(200);
+  expect((await call('GET',`/teachers/${b}`)).body.payrollProfiles[0].regencies[0].enabled).toBe(true);
  });
 });

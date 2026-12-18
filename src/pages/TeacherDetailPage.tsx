@@ -66,6 +66,7 @@ export function TeacherDetailPage() {
             <ButtonLink to={`/imprimir/professor/${teacher.id}`} target="_blank" icon={<Printer className="size-4" />}>
               Imprimir
             </ButtonLink>
+            <ButtonLink to={`/imprimir/professor/${teacher.id}?parte=jornada`} target="_blank" icon={<Printer className="size-4"/>}>Imprimir jornada de trabalho</ButtonLink>
             <ImportButton kind="lessons" label="Importar aulas" fixed={{ teacherId: teacher.id, label: teacher.name }} />
             {teacher.active && (
               <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => actions.createLesson({ teacherId: teacher.id })}>

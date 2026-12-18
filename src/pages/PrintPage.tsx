@@ -1,8 +1,9 @@
 import { PayrollClassKinds } from '@/features/reports/PayrollClassKinds';
 import { computePayrollWorkload, lessonWorkloadKind } from '@shared/payroll';
 import { displayPeriods, ScheduleDisplay, useScheduleDisplay } from '@/components/schedule/ScheduleDisplay';
-import { useEffect } from 'react';
-import { Link, useParams } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router';
+import { flushSync } from 'react-dom';
 import { ArrowLeft, Printer } from 'lucide-react';
 import { Button, ErrorState, LoadingBlock } from '@/components/ui';
 import { useScheduleData, type ScheduleData } from '@/api/hooks';
@@ -17,10 +18,14 @@ import { formatHours } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 type Kind = 'professor' | 'turma';
+type PrintPart = 'horarios' | 'jornada' | 'completo';
 
-/** Versão para impressão e PDF: sem navegação, com identificação da escola e grade em A4 paisagem. */
+/** Documentos de impressão independentes para horários e jornada do professor. */
 export function PrintPage() {
   const { kind, id } = useParams() as { kind: Kind; id: string };
+  const [params,setParams]=useSearchParams();
+  const [teacherPart, setTeacherPart] = useState<'horarios' | 'jornada'>(() => params.get('parte') === 'jornada' ? 'jornada' : 'horarios');
+  const part: PrintPart = kind === 'professor' ? teacherPart : 'completo';
   const schedule = useScheduleData();
   const index = useScheduleIndex(schedule.data);
   const all = id === 'todos' || id === 'todas';
@@ -34,15 +39,25 @@ export function PrintPage() {
 
   const docTitle = all
     ? kind === 'professor'
-      ? 'Horários dos professores'
+      ? part==='jornada'?'Jornadas de trabalho dos professores':'Horários dos professores'
       : 'Horários das turmas'
     : targets[0]
-      ? `Horário — ${kind === 'turma' ? 'Turma ' : ''}${targets[0].name}`
+      ? `${part==='jornada'?'Jornada de trabalho':'Horário'} — ${kind === 'turma' ? 'Turma ' : ''}${targets[0].name}`
       : 'Quadro de horários';
 
   useEffect(() => {
     document.title = `${docTitle} · Colégio SEICE`;
   }, [docTitle]);
+
+  function printPart(next:'horarios'|'jornada') {
+    flushSync(() => setTeacherPart(next));
+    setParams(previous => {
+      const nextParams = new URLSearchParams(previous);
+      nextParams.set('parte', next);
+      return nextParams;
+    }, { replace: true });
+    window.print();
+  }
 
   return (
     <div className="min-h-app bg-canvas print:bg-white">
@@ -58,10 +73,12 @@ export function PrintPage() {
           <p className="text-[13px] text-muted sm:ml-4">
             Para gerar um PDF, escolha <strong className="text-ink-2">Salvar como PDF</strong> na janela de impressão.
           </p>
-          <ScheduleDisplay />
-          <Button variant="primary" className="ml-auto" icon={<Printer className="size-4" />} onClick={() => window.print()} disabled={!targets.length}>
-            Imprimir ou salvar PDF
+          {part!=='jornada'&&<ScheduleDisplay />}
+          {kind==='professor'&&<span className="text-sm font-semibold">{part==='jornada'?'Jornada de trabalho · resumo da carga horária':'Grade de horários · aulas e turnos'}</span>}
+          <Button variant={part === 'jornada' ? 'secondary' : 'primary'} className="ml-auto" icon={<Printer className="size-4" />} onClick={() => kind==='professor'?printPart('horarios'):window.print()} disabled={!targets.length}>
+            {kind==='professor'?'Imprimir horários / PDF':'Imprimir ou salvar PDF'}
           </Button>
+          {kind==='professor'&&<Button variant={part==='jornada'?'primary':'secondary'} icon={<Printer className="size-4"/>} disabled={!targets.length} onClick={()=>printPart('jornada')}>Imprimir jornada de trabalho</Button>}
         </div>
       </div>
 
@@ -78,7 +95,7 @@ export function PrintPage() {
         ) : (
           <div className="flex flex-col gap-8 print:gap-0">
             {targets.map((t) => (
-              <Sheet key={t.id} kind={kind} entityId={t.id} data={schedule.data!} index={index} />
+              <Sheet key={t.id} kind={kind} part={part} entityId={t.id} data={schedule.data!} index={index} />
             ))}
           </div>
         )}
@@ -87,7 +104,7 @@ export function PrintPage() {
   );
 }
 
-function Sheet({ kind, entityId, data, index }: { kind: Kind; entityId: number; data: ScheduleData; index: ScheduleIndex }) {
+function Sheet({ kind, part, entityId, data, index }: { kind: Kind;part:PrintPart; entityId: number; data: ScheduleData; index: ScheduleIndex }) {
   const { showTimes, showBreaks } = useScheduleDisplay();
 
   const teacher = kind === 'professor' ? index.teacherById.get(entityId) : undefined;
@@ -130,12 +147,14 @@ function Sheet({ kind, entityId, data, index }: { kind: Kind; entityId: number; 
           </h1>
           <p className="text-sm print:text-xs text-ink-2">
             {teacher
-              ? ['Quadro de horários do professor', teacher.area].filter(Boolean).join(' · ')
+              ? [part==='jornada'?'Jornada de trabalho do professor':'Quadro de horários do professor', teacher.area].filter(Boolean).join(' · ')
               : `${schoolClass?.grade} · Turno ${schoolClass ? SHIFT_LABEL[schoolClass.shift].toLowerCase() : ''}`}
           </p>
         </div>
       </header>
 
+      {part==='horarios'&&<p className="my-3 text-sm print:text-xs text-ink-2"><strong>{related}</strong> turma(s) · Emitido em {new Date().toLocaleDateString('pt-BR')}</p>}
+      {part!=='horarios'&&<>
       <div className="mt-3 print:mt-2 mb-4 print:mb-2 flex flex-wrap gap-x-6 gap-y-1 text-sm print:text-xs text-ink-2">
         <span>
           {timeCount>0?<><strong>{timeCount}</strong> tempos regulares/técnicos na semana</>:fixedTotal>0?'Carga semanal de regência fixa':'Nenhuma aula remunerada neste recorte'}
@@ -156,7 +175,7 @@ function Sheet({ kind, entityId, data, index }: { kind: Kind; entityId: number; 
       </div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-[#245991] bg-[#eaf2ff] p-3 text-[#163d68] print:break-inside-avoid"><strong>TOTAL SEMANAL PARA PAGAMENTO</strong><span className="text-xl font-extrabold">{formatHours(paidTotal)} = {paidTotal.toLocaleString('pt-BR')} minutos</span></div>
       {payrollRow?.payroll && <p className="mb-3 rounded-lg border border-line p-2 text-sm print:text-xs"><strong>Dias no colégio:</strong> {payrollRow.payroll.days.map((d)=>WEEKDAY_LABEL[d]).join(', ') || 'Sem dias cadastrados'}. <strong>{payrollRow.payroll.attendanceDays} dias na semana para conferir vale-transporte.</strong> Várias aulas no mesmo dia contam uma vez; não é registro de presença.</p>}
-      {payrollRow?.payroll?.hasReference && <p className="mb-3 text-sm print:text-xs"><strong>Carga semanal informada pela escola:</strong> {payrollRow.payroll.referenceRegular} tempos regulares + {payrollRow.payroll.referenceTechnical} técnicos. A grade abaixo mostra os horários cadastrados.</p>}
+      {payrollRow?.payroll?.hasReference && <p className="mb-3 text-sm print:text-xs"><strong>Carga semanal informada pela escola:</strong> {payrollRow.payroll.referenceRegular} tempos regulares + {payrollRow.payroll.referenceTechnical} técnicos. Os horários cadastrados estão disponíveis na impressão da grade.</p>}
       {teacher && (
         <section className="mb-4 print:mb-2">
           <h2 className="mb-2 text-sm font-bold print:break-after-avoid">Resumo semanal por turma</h2>
@@ -175,6 +194,8 @@ function Sheet({ kind, entityId, data, index }: { kind: Kind; entityId: number; 
           <p className="mt-2 text-sm leading-relaxed text-ink-2"><strong className="text-[#14532d]">Verde: carga fixa de regência.</strong> <strong className="text-[#163d68]">Azul: total para pagamento.</strong> As horas já estão convertidas em minutos (1 hora = 60 minutos). A carga fixa é contada uma vez por turma, sem multiplicar pelas disciplinas.</p>
         </section>
       )}
+      </>}
+      {part!=='jornada'&&<>
       {sections.map((section, si) => (
         <section key={si} className={sections.length > 1 ? 'mb-2.5' : 'mb-4 print:mb-2'}>
           {section.title && <h2 className="mb-1.5 text-[13px] font-bold">{section.title}</h2>}
@@ -231,7 +252,7 @@ function Sheet({ kind, entityId, data, index }: { kind: Kind; entityId: number; 
         <h2 className="mb-2 text-sm font-bold print:break-after-avoid">Regências com horários de aulas ainda não cadastrados</h2>
         {regenciesWithoutLessons.map(regency=><div key={regency.classId} className="mb-2 rounded-lg border border-[#27824c] bg-[#eaf7ef] p-3 text-sm print:break-inside-avoid">
           <h3 className="font-bold">{index.classById.get(regency.classId)?.name??'Turma'}</h3>
-          <p>Turno {SHIFT_LABEL[index.classById.get(regency.classId)?.shift??'manha'].toLowerCase()} · {formatHours(fixedForClass(regency.classId).reduce((sum,subject)=>sum+(subject.byClass.get(regency.classId)?.minutes??0),0))} de carga fixa semanal, já incluída no total.</p>
+          <p>Turno {SHIFT_LABEL[index.classById.get(regency.classId)?.shift??'manha'].toLowerCase()}.</p>
           <p><strong>Dias de regência:</strong> {regency.weekdays.map(day=>WEEKDAY_LABEL[day]).join(', ')||'Não informados'}.</p>
           <p className="mt-1">Esta turma tem regência cadastrada, mas não tem aulas vinculadas a este professor na grade. Cadastre as aulas no quadro de horários para exibir os tempos e as disciplinas.</p>
         </div>)}
@@ -249,6 +270,8 @@ function Sheet({ kind, entityId, data, index }: { kind: Kind; entityId: number; 
           </ul>
         </section>
       )}
+
+      </>}
 
       {(teacher?.notes || schoolClass?.notes) && (
         <p className="mt-2 text-sm print:text-xs text-ink-2">

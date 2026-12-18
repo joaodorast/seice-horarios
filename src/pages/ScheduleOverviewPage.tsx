@@ -63,7 +63,7 @@ function PrintMenu() {
       trigger={<><Printer className="size-4" />Imprimir</>}
       items={[
         { label: 'Imprimir todas as turmas', icon: <Printer />, onSelect: () => window.open('/imprimir/turma/todas', '_blank') },
-        { label: 'Imprimir todos os professores', icon: <Printer />, onSelect: () => window.open('/imprimir/professor/todos', '_blank') },
+        { label: 'Imprimir resumo de todos os professores', icon: <Printer />, onSelect: () => window.open('/imprimir/professor/todos', '_blank') },
         { label: 'Imprimir jornadas de todos os professores', icon: <Printer />, onSelect: () => window.open('/imprimir/professor/todos?parte=jornada', '_blank') },
       ]}
     />

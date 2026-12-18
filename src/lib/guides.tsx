@@ -46,7 +46,7 @@ export const GUIDES = {
   teacherSchedule: [
     { title: 'Escolha o professor', text: 'Use a lista no topo ou as setas para passar de um professor para o outro.' },
     { title: 'Lance uma aula', text: 'Clique em um espaço vazio da grade para lançar uma aula para este professor naquele horário.' },
-    { title: 'Imprima ou salve em PDF', text: 'Use "Imprimir ou PDF" para entregar o horário ao professor.' },
+    { title: 'Imprima ou salve em PDF', text: 'Use "Imprimir jornada de trabalho" para entregar a grade ao professor e "Imprimir ou PDF" para o resumo de carga horária.' },
   ],
   classSchedule: [
     { title: 'Escolha a turma', text: 'Use a lista no topo ou as setas para passar de uma turma para a outra.' },

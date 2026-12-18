@@ -18,13 +18,13 @@ import { formatHours } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 type Kind = 'professor' | 'turma';
-type PrintPart = 'horarios' | 'jornada' | 'completo';
+type PrintPart = 'jornada' | 'resumo' | 'completo';
 
-/** Documentos de impressão independentes para horários e jornada do professor. */
+/** Documentos de impressão independentes para a jornada e o resumo de carga horária do professor. */
 export function PrintPage() {
   const { kind, id } = useParams() as { kind: Kind; id: string };
   const [params,setParams]=useSearchParams();
-  const [teacherPart, setTeacherPart] = useState<'horarios' | 'jornada'>(() => params.get('parte') === 'jornada' ? 'jornada' : 'horarios');
+  const [teacherPart, setTeacherPart] = useState<'jornada' | 'resumo'>(() => ['jornada', 'horarios'].includes(params.get('parte') ?? '') ? 'jornada' : 'resumo');
   const part: PrintPart = kind === 'professor' ? teacherPart : 'completo';
   const schedule = useScheduleData();
   const index = useScheduleIndex(schedule.data);
@@ -39,17 +39,17 @@ export function PrintPage() {
 
   const docTitle = all
     ? kind === 'professor'
-      ? part==='jornada'?'Jornadas de trabalho dos professores':'Horários dos professores'
+      ? part==='resumo'?'Resumos de carga horária dos professores':'Jornadas de trabalho dos professores'
       : 'Horários das turmas'
     : targets[0]
-      ? `${part==='jornada'?'Jornada de trabalho':'Horário'} — ${kind === 'turma' ? 'Turma ' : ''}${targets[0].name}`
+      ? `${kind === 'turma' ? 'Horário' : part === 'resumo' ? 'Resumo de carga horária' : 'Jornada de trabalho'} — ${kind === 'turma' ? 'Turma ' : ''}${targets[0].name}`
       : 'Quadro de horários';
 
   useEffect(() => {
     document.title = `${docTitle} · Colégio SEICE`;
   }, [docTitle]);
 
-  function printPart(next:'horarios'|'jornada') {
+  function printPart(next:'jornada'|'resumo') {
     flushSync(() => setTeacherPart(next));
     setParams(previous => {
       const nextParams = new URLSearchParams(previous);
@@ -73,10 +73,10 @@ export function PrintPage() {
           <p className="text-[13px] text-muted sm:ml-4">
             Para gerar um PDF, escolha <strong className="text-ink-2">Salvar como PDF</strong> na janela de impressão.
           </p>
-          {part!=='jornada'&&<ScheduleDisplay />}
-          {kind==='professor'&&<span className="text-sm font-semibold">{part==='jornada'?'Jornada de trabalho · resumo da carga horária':'Grade de horários · aulas e turnos'}</span>}
-          <Button variant={part === 'jornada' ? 'secondary' : 'primary'} className="ml-auto" icon={<Printer className="size-4" />} onClick={() => kind==='professor'?printPart('horarios'):window.print()} disabled={!targets.length}>
-            {kind==='professor'?'Imprimir horários / PDF':'Imprimir ou salvar PDF'}
+          {part!=='resumo'&&<ScheduleDisplay />}
+          {kind==='professor'&&<span className="text-sm font-semibold">{part==='resumo'?'Resumo da carga horária e pagamento':'Jornada de trabalho · aulas e turnos'}</span>}
+          <Button variant={part === 'jornada' ? 'secondary' : 'primary'} className="ml-auto" icon={<Printer className="size-4" />} onClick={() => kind==='professor'?printPart('resumo'):window.print()} disabled={!targets.length}>
+            {kind==='professor'?'Imprimir ou PDF':'Imprimir ou salvar PDF'}
           </Button>
           {kind==='professor'&&<Button variant={part==='jornada'?'primary':'secondary'} icon={<Printer className="size-4"/>} disabled={!targets.length} onClick={()=>printPart('jornada')}>Imprimir jornada de trabalho</Button>}
         </div>
@@ -147,14 +147,14 @@ function Sheet({ kind, part, entityId, data, index }: { kind: Kind;part:PrintPar
           </h1>
           <p className="text-sm print:text-xs text-ink-2">
             {teacher
-              ? [part==='jornada'?'Jornada de trabalho do professor':'Quadro de horários do professor', teacher.area].filter(Boolean).join(' · ')
+              ? [part==='resumo'?'Resumo de carga horária do professor':'Jornada de trabalho do professor', teacher.area].filter(Boolean).join(' · ')
               : `${schoolClass?.grade} · Turno ${schoolClass ? SHIFT_LABEL[schoolClass.shift].toLowerCase() : ''}`}
           </p>
         </div>
       </header>
 
-      {part==='horarios'&&<p className="my-3 text-sm print:text-xs text-ink-2"><strong>{related}</strong> turma(s) · Emitido em {new Date().toLocaleDateString('pt-BR')}</p>}
-      {part!=='horarios'&&<>
+      {part==='jornada'&&<p className="my-3 text-sm print:text-xs text-ink-2"><strong>{related}</strong> turma(s) · Emitido em {new Date().toLocaleDateString('pt-BR')}</p>}
+      {part!=='jornada'&&<>
       <div className="mt-3 print:mt-2 mb-4 print:mb-2 flex flex-wrap gap-x-6 gap-y-1 text-sm print:text-xs text-ink-2">
         <span>
           {timeCount>0?<><strong>{timeCount}</strong> tempos regulares/técnicos na semana</>:fixedTotal>0?'Carga semanal de regência fixa':'Nenhuma aula remunerada neste recorte'}
@@ -195,7 +195,7 @@ function Sheet({ kind, part, entityId, data, index }: { kind: Kind;part:PrintPar
         </section>
       )}
       </>}
-      {part!=='jornada'&&<>
+      {part!=='resumo'&&<>
       {sections.map((section, si) => (
         <section key={si} className={sections.length > 1 ? 'mb-2.5' : 'mb-4 print:mb-2'}>
           {section.title && <h2 className="mb-1.5 text-[13px] font-bold">{section.title}</h2>}

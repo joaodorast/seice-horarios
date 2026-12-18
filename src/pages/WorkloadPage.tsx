@@ -258,7 +258,7 @@ function WorkloadView({ data }: { data: ScheduleData }) {
                   <Button icon={<Download className="size-4" />} onClick={() => {setTeacherIds([row.teacher.id]);setExportOpen(true);}}>Exportar este professor</Button>
                   <Link to={`/imprimir/professor/${row.teacher.id}?parte=jornada`} target="_blank" className="inline-flex items-center gap-2 rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold"><Printer className="size-4"/>Imprimir jornada de trabalho</Link>
                   <Link to={`/imprimir/professor/${row.teacher.id}`} target="_blank" className="inline-flex items-center gap-2 rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold">
-                    <Printer className="size-4" />Imprimir semana do professor
+                    <Printer className="size-4" />Imprimir ou PDF
                   </Link>
                 </div>
                 {row.bySubject.map((subject) => (
